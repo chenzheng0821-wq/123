@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Summit Beast - Full Prototype</title>
+
+<style>
+body{
+margin:0;
+overflow:hidden;
+font-family:Arial;
+background:#87ceeb;
+cursor:crosshair;
+}
+
+#ui{
+position:absolute;
+top:10px;
+left:10px;
+color:white;
+background:rgba(0,0,0,0.5);
+padding:10px;
+border-radius:10px;
+font-size:14px;
+}
+
+#height{
+font-size:18px;
+font-weight:bold;
+}
+</style>
+</head>
+<body>
+
+<div id="ui">
+<div>🧗 Summit Beast</div>
+<div id="height">Height: 0 m</div>
+<div>WASD 移动 | Space 跳跃</div>
+</div>
+
+<script type="module">
+
+import * as THREE from "https://unpkg.com/three@0.166.1/build/three.module.js";
+
+// ===== 场景 =====
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+
+const camera = new THREE.PerspectiveCamera(
+75,
+window.innerWidth/window.innerHeight,
+0.1,
+2000
+);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth,window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// ===== 光照 =====
+scene.add(new THREE.AmbientLight(0xffffff,0.5));
+
+const sun = new THREE.DirectionalLight(0xffffff,1);
+sun.position.set(10,20,10);
+scene.add(sun);
+
+// ===== 玩家 =====
+const player = new THREE.Mesh(
+new THREE.SphereGeometry(0.6,32,32),
+new THREE.MeshStandardMaterial({color:0xffaa00})
+);
+player.position.y = 2;
+scene.add(player);
+
+// ===== 地面 =====
+const ground = new THREE.Mesh(
+new THREE.BoxGeometry(80,1,80),
+new THREE.MeshStandardMaterial({color:0x2e8b57})
+);
+ground.position.y = -0.5;
+scene.add(ground);
+
+// ===== 平台 =====
+const platforms = [];
+
+for(let i=0;i<80;i++){
+
+const size = 6;
+
+const p = new THREE.Mesh(
+new THREE.BoxGeometry(size,1,size),
+new THREE.MeshStandardMaterial({
+color:0x888888
+})
+);
+
+p.position.set(
+(Math.random()-0.5)*30,
+i*1.8 + 2,
+(Math.random()-0.5)*30
+);
+
+scene.add(p);
+platforms.push(p);
+
+}
+
+// ===== 控制 =====
+const keys = {};
+
+window.addEventListener("keydown",e=>{
+keys[e.key.toLowerCase()] = true;
+});
+
+window.addEventListener("keyup",e=>{
+keys[e.key.toLowerCase()] = false;
+});
+
+// ===== 物理 =====
+let velocityY = 0;
+let onGround = false;
+
+const gravity = 0.014;
+const jumpPower = 0.9;
+
+// ===== 鼠标控制视角 =====
+let angle = 0;
+
+document.addEventListener("mousemove",(e)=>{
+angle -= e.movementX * 0.002;
+});
+
+// ===== UI =====
+const heightUI = document.getElementById("height");
+
+// ===== 动画 =====
+function animate(){
+
+requestAnimationFrame(animate);
+
+// ===== 玩家移动（基于视角）=====
+const speed = 0.12;
+
+let forwardX = Math.sin(angle);
+let forwardZ = Math.cos(angle);
+
+let rightX = Math.cos(angle);
+let rightZ = -Math.sin(angle);
+
+if(keys['s']){
+player.position.x += forwardX * speed;
+player.position.z += forwardZ * speed;
+}
+
+if(keys['w']){
+player.position.x -= forwardX * speed;
+player.position.z -= forwardZ * speed;
+}
+
+if(keys['a']){
+player.position.x -= rightX * speed;
+player.position.z -= rightZ * speed;
+}
+
+if(keys['d']){
+player.position.x += rightX * speed;
+player.position.z += rightZ * speed;
+}
+
+// ===== 跳跃 =====
+if(keys[' '] && onGround){
+velocityY = jumpPower;
+onGround = false;
+}
+
+// ===== 重力 =====
+velocityY -= gravity;
+player.position.y += velocityY;
+
+// ===== 碰撞 =====
+onGround = false;
+
+// 地面
+if(player.position.y < 1){
+player.position.y = 1;
+velocityY = 0;
+onGround = true;
+}
+
+// 平台碰撞
+for(let p of platforms){
+
+let dx = player.position.x - p.position.x;
+let dz = player.position.z - p.position.z;
+
+let dist = Math.sqrt(dx*dx + dz*dz);
+
+if(dist < 3){
+
+if(player.position.y >= p.position.y &&
+player.position.y <= p.position.y + 1.5 &&
+velocityY <= 0){
+
+player.position.y = p.position.y + 1;
+velocityY = 0;
+onGround = true;
+
+}
+
+}
+
+}
+
+// ===== 摄像机（第三人称平滑跟随）=====
+const camOffset = new THREE.Vector3(
+Math.sin(angle) * 6,
+3,
+Math.cos(angle) * 6
+);
+
+camera.position.lerp(
+player.position.clone().add(camOffset),
+0.1
+);
+
+camera.lookAt(player.position);
+
+// ===== 高度显示 =====
+heightUI.innerText =
+"Height: " + Math.max(0, Math.floor(player.position.y * 10)) + " m";
+
+renderer.render(scene,camera);
+
+}
+
+animate();
+
+// ===== resize =====
+window.addEventListener("resize",()=>{
+camera.aspect = window.innerWidth/window.innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(window.innerWidth,window.innerHeight);
+});
+
+</script>
+
+</body>
+</html>
